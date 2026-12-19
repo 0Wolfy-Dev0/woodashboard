@@ -22,6 +22,7 @@ In a new shell run :
 pc$ sudo minicom -D /dev/ttyACM0
 ```
 
+User : bananapi
 You have now access to the tty, so you can start the configuration of the users and locals.
 When its done you will arrived on a terminal and run `armbian-config` to configure the wifi connection.
 
