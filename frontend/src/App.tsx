@@ -15,7 +15,7 @@ import {
   Users,
   X,
 } from 'lucide-react'
-import { api, SESSION_EXPIRED_EVENT } from './api'
+import { ApiError, api, SESSION_EXPIRED_EVENT } from './api'
 import { EventFormModal } from './components/EventFormModal'
 import { LoginPage } from './components/LoginPage'
 import { TodoFormModal } from './components/TodoFormModal'
@@ -48,10 +48,38 @@ function readSidebarCollapsed(): boolean {
   }
 }
 
+interface KioskCredentials {
+  login: string
+  password: string
+}
+
+function decodeBase64Url(value: string): string {
+  const normalized = value.replace(/-/g, '+').replace(/_/g, '/')
+  const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=')
+  const binary = atob(padded)
+  return new TextDecoder().decode(Uint8Array.from(binary, (char) => char.charCodeAt(0)))
+}
+
+function readKioskCredentials(): KioskCredentials | null {
+  if (!isDisplayRoute || !window.location.hash.startsWith('#kiosk=')) return null
+  try {
+    const decoded = decodeBase64Url(window.location.hash.slice('#kiosk='.length))
+    const separator = decoded.indexOf(':')
+    if (separator <= 0 || separator === decoded.length - 1) return null
+    // Remove the credentials from the visible URL/history once they are read.
+    window.history.replaceState(null, '', window.location.pathname + window.location.search)
+    return { login: decoded.slice(0, separator), password: decoded.slice(separator + 1) }
+  } catch {
+    return null
+  }
+}
+
 export default function App() {
   const [session, setSession] = useState<Session | null>(() => readSession())
   const [user, setUser] = useState<User | null>(null)
   const [loadingUser, setLoadingUser] = useState(Boolean(readSession()))
+  const [kioskCredentials] = useState<KioskCredentials | null>(() => readKioskCredentials())
+  const [kioskAutoLoginFailed, setKioskAutoLoginFailed] = useState(false)
   const [page, setPage] = useState<Page>('home')
   const [sidebarCollapsed, setSidebarCollapsed] = useState(readSidebarCollapsed)
   const [calendarFocus, setCalendarFocus] = useState(false)
@@ -122,6 +150,36 @@ export default function App() {
     window.addEventListener(SESSION_EXPIRED_EVENT, onSessionExpired)
     return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onSessionExpired)
   }, [notify])
+
+  useEffect(() => {
+    if (!isDisplayRoute || !kioskCredentials || session || kioskAutoLoginFailed) return
+
+    let cancelled = false
+    let retryTimer: number | undefined
+
+    const attemptLogin = async () => {
+      try {
+        const tokens = await api.login(kioskCredentials.login, kioskCredentials.password)
+        if (!cancelled) setSession(saveSession(tokens))
+      } catch (error) {
+        if (cancelled) return
+        if (error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 429) {
+          setKioskAutoLoginFailed(true)
+          return
+        }
+        const retryDelay = error instanceof ApiError ? 30_000 : 5_000
+        retryTimer = window.setTimeout(() => {
+          if (!cancelled) void attemptLogin()
+        }, retryDelay)
+      }
+    }
+
+    void attemptLogin()
+    return () => {
+      cancelled = true
+      if (retryTimer !== undefined) window.clearTimeout(retryTimer)
+    }
+  }, [kioskCredentials, session, kioskAutoLoginFailed])
 
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {

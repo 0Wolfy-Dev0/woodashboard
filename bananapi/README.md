@@ -150,18 +150,37 @@ Then add it to `autostart` file.
 The kiosk opens the read-only wallboard at `/display`. The default URL is:
 
 ```sh
-https://thorondor.fr/display
+http://dashboard.woolfy.internal/display
 ```
 
-For a local DNS name, set `KIOSK_URL` before starting the kiosk session. For example, add this to
+To use another URL, set `KIOSK_URL` before starting the kiosk session. For example, add this to
 `~kiosk/.config/openbox/autostart`:
 
 ```sh
-export KIOSK_URL="http://woodashboard.local/display"
+export KIOSK_URL="http://dashboard.woolfy.internal/display"
 /home/kiosk/bin/start-calendar.sh &
 ```
 
-Open the display once and sign in with the account that should own the wallboard. Chromium stores
-the session in `/home/kiosk/.config/chromium`, so it survives reboots. If the session expires, sign
-in again in the kiosk window.
+The kiosk stores the session in `/home/kiosk/.config/chromium`, so a login survives reboots. Without
+credentials it shows the login page, which requires a keyboard.
+
+To sign in automatically without a keyboard, create
+`/home/kiosk/.config/woodashboard-kiosk.env` on the Banana Pi:
+
+```sh
+bananapi$ sudo install -m 600 -o kiosk -g kiosk /dev/null /home/kiosk/.config/woodashboard-kiosk.env
+bananapi$ sudo -u kiosk tee /home/kiosk/.config/woodashboard-kiosk.env > /dev/null <<'EOF'
+KIOSK_USER=display
+KIOSK_PASSWORD='change-me'
+EOF
+```
+
+Use a dedicated non-admin account. The password is stored in clear text on the device (readable only
+by `kiosk`), and the script passes it to the page in a URL fragment that the app removes after
+reading. When the session expires the app signs in again automatically; if the password is changed,
+update this file and restart the kiosk.
+
+For a manual login, open the display with a keyboard attached and sign in with the account that
+should own the wallboard. Chromium stores the session in `/home/kiosk/.config/chromium`, so it
+survives reboots. If the session expires, sign in again in the kiosk window.
 

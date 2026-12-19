@@ -18,10 +18,10 @@ services:
       timeout: 5s
       retries: 10
 
-  rest-api:
+  woodash-rest-api:
     build:
       context: ../backend
-    container_name: rest-api
+    container_name: woodash-rest-api
     restart: unless-stopped
     env_file:
       - .env
@@ -36,6 +36,9 @@ services:
     # Only the frontend Nginx should be reachable from the host.
     expose:
       - "8081"
+    networks:
+      - default
+      - homelab
 
   frontend:
     build:
@@ -43,9 +46,14 @@ services:
     container_name: woodashboard-frontend
     restart: unless-stopped
     depends_on:
-      - rest-api
+      - woodash-rest-api
     ports:
-      - "8080:80"
+      - "8088:80"
+    networks:
+      - homelab
 
+networks:
+  homelab:
+    external: true
 volumes:
   woodash-db-data:
